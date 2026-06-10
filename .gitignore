@@ -1,0 +1,40 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# Node / frontend
+node_modules/
+dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm-cache/
+
+# Local logs
+*.log
+*.pid
+logs/
+
+# Local Dify deployment/source and large installers
+dify/
+dify-*.zip
+DockerDesktopInstaller.exe
+
+# IDE / editor
+.idea/
+.vscode/
+
+# OS files
+Thumbs.db
+.DS_Store
