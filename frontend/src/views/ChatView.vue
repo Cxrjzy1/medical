@@ -49,13 +49,18 @@ function riskClass(level: RiskLevel | null | undefined) {
 
 onMounted(() => {
   if (rootRef.value) {
-    gsap.from(rootRef.value.querySelectorAll(".stagger-in"), {
-      y: 18,
-      opacity: 0,
-      duration: 0.5,
-      stagger: 0.08,
-      ease: "power3.out"
-    });
+    gsap.fromTo(
+      rootRef.value.querySelectorAll(".stagger-in"),
+      { y: 18 },
+      {
+        y: 0,
+        opacity: 1,
+        duration: 0.5,
+        stagger: 0.08,
+        ease: "power3.out",
+        clearProps: "transform,opacity"
+      }
+    );
   }
 
   void refreshConversations();
