@@ -28,7 +28,7 @@ const question = ref("");
 const isSending = ref(false);
 const isLoadingHistory = ref(false);
 const errorMessage = ref("");
-const anonymousSessionId = crypto.randomUUID();
+const anonymousSessionId = createClientId();
 const chatPaneRef = ref<HTMLElement | null>(null);
 const rootRef = ref<HTMLElement | null>(null);
 
@@ -45,6 +45,15 @@ const riskText: Record<string, string> = {
 
 function riskClass(level: RiskLevel | null | undefined) {
   return `risk-${level || "unknown"}`;
+}
+
+function createClientId() {
+  if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
+    return globalThis.crypto.randomUUID();
+  }
+
+  const randomPart = Math.random().toString(36).slice(2, 12);
+  return `${Date.now().toString(36)}-${randomPart}`;
 }
 
 onMounted(() => {
@@ -95,7 +104,7 @@ async function submitQuestion() {
   isSending.value = true;
 
   messages.value.push({
-    id: crypto.randomUUID(),
+    id: createClientId(),
     role: "user",
     content
   });
@@ -122,7 +131,7 @@ async function submitQuestion() {
     }
 
     messages.value.push({
-      id: crypto.randomUUID(),
+      id: createClientId(),
       role: "assistant",
       content: response.answer,
       response
