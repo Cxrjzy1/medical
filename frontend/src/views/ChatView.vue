@@ -149,6 +149,32 @@ async function requestLocation() {
   );
 }
 
+function canUseBrowserLocation() {
+  const hostname = window.location.hostname;
+  const isLocalhost = ["localhost", "127.0.0.1", "::1"].includes(hostname);
+  return window.isSecureContext || isLocalhost;
+}
+
+function handlePlaceSearchToggle(event: Event) {
+  const checkbox = event.target as HTMLInputElement;
+
+  if (!checkbox.checked) {
+    enablePlaceSearch.value = false;
+    return;
+  }
+
+  if (!canUseBrowserLocation()) {
+    checkbox.checked = false;
+    enablePlaceSearch.value = false;
+    clientLocation.value = null;
+    usingDemoLocation.value = false;
+    locationMessage.value = "当前 HTTP 环境浏览器禁止定位，请先使用示例位置访问。";
+    return;
+  }
+
+  enablePlaceSearch.value = true;
+}
+
 function useDemoLocation() {
   usingDemoLocation.value = true;
   clientLocation.value = {
@@ -442,7 +468,7 @@ function amapSearchUrl(place: NearbyPlace) {
             @keydown="submitOnEnter"
           ></textarea>
           <label class="location-toggle">
-            <input v-model="enablePlaceSearch" type="checkbox" />
+            <input :checked="enablePlaceSearch" type="checkbox" @change="handlePlaceSearchToggle" />
             <span>查询附近药店/医院</span>
           </label>
           <button class="text-button" type="button" @click="useDemoLocation">使用南京示例位置</button>
