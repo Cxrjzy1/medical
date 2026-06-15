@@ -9,6 +9,7 @@ import {
   sendAuthenticatedChat,
   type ChatResponse,
   type ConversationSummary,
+  type NearbyPlace,
   type RiskLevel
 } from "../api/chat";
 import { useAuthStore } from "../stores/auth";
@@ -20,6 +21,11 @@ interface ChatMessage {
   response?: ChatResponse;
 }
 
+interface ClientLocation {
+  longitude: number;
+  latitude: number;
+}
+
 const authStore = useAuthStore();
 const messages = ref<ChatMessage[]>([]);
 const conversations = ref<ConversationSummary[]>([]);
@@ -28,12 +34,21 @@ const question = ref("");
 const isSending = ref(false);
 const isLoadingHistory = ref(false);
 const errorMessage = ref("");
+const locationMessage = ref("");
+const enablePlaceSearch = ref(false);
+const clientLocation = ref<ClientLocation | null>(null);
+const usingDemoLocation = ref(false);
 const anonymousSessionId = createClientId();
 const chatPaneRef = ref<HTMLElement | null>(null);
 const rootRef = ref<HTMLElement | null>(null);
 
 const canSend = computed(() => question.value.trim().length > 0 && !isSending.value);
 const isLoggedIn = computed(() => authStore.isAuthenticated && Boolean(authStore.accessToken));
+const latestAssistantResponse = computed(() => {
+  const assistant = [...messages.value].reverse().find((message) => message.response);
+  return assistant?.response;
+});
+const workflowSteps = ["症状理解", "RAG 检索", "风险分诊", "科室推荐", "附近机构"];
 
 const riskText: Record<string, string> = {
   low: "低风险",
@@ -60,7 +75,7 @@ onMounted(() => {
   if (rootRef.value) {
     gsap.fromTo(
       rootRef.value.querySelectorAll(".stagger-in"),
-      { y: 18 },
+      { y: 18, opacity: 0 },
       {
         y: 0,
         opacity: 1,
@@ -84,6 +99,20 @@ watch(
   }
 );
 
+watch(enablePlaceSearch, async (enabled) => {
+  if (!enabled) {
+    locationMessage.value = "";
+    usingDemoLocation.value = false;
+    return;
+  }
+
+  if (usingDemoLocation.value) {
+    return;
+  }
+
+  await requestLocation();
+});
+
 async function refreshConversations() {
   if (!authStore.accessToken) {
     conversations.value = [];
@@ -91,6 +120,59 @@ async function refreshConversations() {
   }
 
   conversations.value = await listConversations(authStore.accessToken).catch(() => []);
+}
+
+async function requestLocation() {
+  usingDemoLocation.value = false;
+
+  if (!navigator.geolocation) {
+    locationMessage.value = "当前浏览器不支持定位，可使用示例位置演示附近机构查询。";
+    enablePlaceSearch.value = false;
+    return;
+  }
+
+  locationMessage.value = "正在获取当前位置...";
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      clientLocation.value = {
+        longitude: position.coords.longitude,
+        latitude: position.coords.latitude
+      };
+      locationMessage.value = "已获取当前位置，本轮问答会尝试查询附近药店或医院。";
+    },
+    () => {
+      clientLocation.value = null;
+      enablePlaceSearch.value = false;
+      locationMessage.value = "定位授权失败，已关闭附近机构查询。";
+    },
+    { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+  );
+}
+
+function useDemoLocation() {
+  usingDemoLocation.value = true;
+  clientLocation.value = {
+    longitude: 118.7969,
+    latitude: 32.0603
+  };
+  enablePlaceSearch.value = true;
+  locationMessage.value = "已使用南京市中心示例位置，可用于演示附近药店/医院查询。";
+}
+
+function useQuickQuestion(text: string) {
+  question.value = text;
+  nextTick(() => {
+    const composer = rootRef.value?.querySelector(".composer");
+    if (!composer) {
+      return;
+    }
+
+    gsap.fromTo(
+      composer,
+      { boxShadow: "0 0 0 rgba(37, 99, 235, 0)" },
+      { boxShadow: "0 0 0 4px rgba(37, 99, 235, 0.12)", duration: 0.25, yoyo: true, repeat: 1 }
+    );
+  });
 }
 
 async function submitQuestion() {
@@ -111,20 +193,17 @@ async function submitQuestion() {
   await animateLatestMessage();
 
   try {
-    const response = isLoggedIn.value && authStore.accessToken
-      ? await sendAuthenticatedChat(
-          {
-            message: content,
-            conversation_id: activeConversationId.value,
-            anonymous_session_id: null
-          },
-          authStore.accessToken
-        )
-      : await sendAnonymousChat({
-          message: content,
-          conversation_id: null,
-          anonymous_session_id: anonymousSessionId
-        });
+    const payload = {
+      message: content,
+      conversation_id: activeConversationId.value,
+      anonymous_session_id: isLoggedIn.value ? null : anonymousSessionId,
+      location: enablePlaceSearch.value ? clientLocation.value : null,
+      enable_place_search: enablePlaceSearch.value
+    };
+    const response =
+      isLoggedIn.value && authStore.accessToken
+        ? await sendAuthenticatedChat(payload, authStore.accessToken)
+        : await sendAnonymousChat(payload);
 
     if (response.conversation_id) {
       activeConversationId.value = response.conversation_id;
@@ -166,7 +245,7 @@ async function openConversation(conversationId: string) {
           ? {
               conversation_id: conversationId,
               answer: message.content,
-              risk_level: message.risk_level || "unknown",
+              risk_level: message.risk_level || "unknown"
             }
           : undefined
     }));
@@ -237,10 +316,43 @@ function submitOnEnter(event: KeyboardEvent) {
     void submitQuestion();
   }
 }
+
+function medicineSummary(response?: ChatResponse) {
+  const advice = response?.medicine_advice;
+  if (!advice) {
+    return "暂无药品参考。";
+  }
+
+  const note = advice.note;
+  if (typeof note === "string" && note) {
+    return note;
+  }
+
+  const items = advice.items;
+  if (Array.isArray(items) && items.length > 0) {
+    return items
+      .map((item) => {
+        const record = item as Record<string, string>;
+        return `${record.name || "药品"}：${record.purpose || "按说明书或医嘱使用"}`;
+      })
+      .join("\n");
+  }
+
+  return "暂无药品参考。";
+}
+
+function placeDistance(place: NearbyPlace) {
+  return place.distance ? `${place.distance} 米` : "距离未知";
+}
+
+function amapSearchUrl(place: NearbyPlace) {
+  const keyword = encodeURIComponent(`${place.name} ${place.address || ""}`);
+  return `https://uri.amap.com/search?keyword=${keyword}`;
+}
 </script>
 
 <template>
-  <section ref="rootRef" class="chat-layout">
+  <section ref="rootRef" class="chat-workspace">
     <aside class="history-sidebar stagger-in">
       <div class="sidebar-header">
         <div>
@@ -270,12 +382,23 @@ function submitOnEnter(event: KeyboardEvent) {
       </ul>
     </aside>
 
-    <div class="conversation-area stagger-in">
+    <main class="conversation-area stagger-in">
       <section ref="chatPaneRef" class="chat-pane" aria-live="polite">
         <div v-if="messages.length === 0" class="empty-state">
           <p class="eyebrow">{{ isLoggedIn ? "Authenticated Chat" : "Anonymous Chat" }}</p>
           <h1>{{ isLoggedIn ? "登录问答会保存历史" : "无需登录也可以直接提问" }}</h1>
-          <p>回答会基于 Dify Agent 和医疗知识库生成，登录后可保存历史记录。</p>
+          <p>系统会调用 Dify RAG 生成基础回答，再由 LangGraph 多智能体补充分诊科室、药品参考和安全提醒。</p>
+          <div class="quick-prompts">
+            <button type="button" @click="useQuickQuestion('我最近头痛发热，需要注意什么？')">
+              头痛发热
+            </button>
+            <button type="button" @click="useQuickQuestion('小朋友咳嗽流鼻涕，可以先怎么处理？')">
+              儿童咳嗽
+            </button>
+            <button type="button" @click="useQuickQuestion('脚踝扭伤肿痛，应该挂什么科？')">
+              外伤分诊
+            </button>
+          </div>
         </div>
 
         <article
@@ -292,27 +415,93 @@ function submitOnEnter(event: KeyboardEvent) {
           </div>
 
           <p class="message-content">{{ message.content }}</p>
+
+          <div v-if="message.response?.nearby_places?.length" class="place-strip">
+            <div v-for="place in message.response.nearby_places" :key="`${place.name}-${place.address}`">
+              <strong>{{ place.name }}</strong>
+              <span>{{ place.address || "暂无地址" }}</span>
+              <a :href="amapSearchUrl(place)" target="_blank" rel="noreferrer">打开地图搜索</a>
+            </div>
+          </div>
         </article>
 
         <div v-if="isSending" class="loading-row">
           <span class="loader"></span>
-          <span>Dify Agent 正在检索知识库并生成回答...</span>
+          <span>多智能体正在检索知识库、判断风险并生成回答...</span>
         </div>
 
         <p v-if="errorMessage" class="error-message">{{ errorMessage }}</p>
       </section>
 
       <form class="composer" @submit.prevent="submitQuestion">
-        <textarea
-          v-model="question"
-          placeholder="例如：我最近头痛发热，需要注意什么？"
-          rows="3"
-          @keydown="submitOnEnter"
-        ></textarea>
+        <div class="composer-main">
+          <textarea
+            v-model="question"
+            placeholder="例如：我最近头痛发热，附近可以去哪里买药或就医？"
+            rows="3"
+            @keydown="submitOnEnter"
+          ></textarea>
+          <label class="location-toggle">
+            <input v-model="enablePlaceSearch" type="checkbox" />
+            <span>查询附近药店/医院</span>
+          </label>
+          <button class="text-button" type="button" @click="useDemoLocation">使用南京示例位置</button>
+          <p v-if="locationMessage" class="location-message">{{ locationMessage }}</p>
+        </div>
         <button class="primary-button" type="submit" :disabled="!canSend">
           {{ isSending ? "生成中" : "发送" }}
         </button>
       </form>
-    </div>
+    </main>
+
+    <aside class="insight-panel stagger-in">
+      <div class="insight-card workflow-card">
+        <p class="eyebrow">Workflow</p>
+        <h2>多智能体流程</h2>
+        <ol class="workflow-list">
+          <li v-for="step in workflowSteps" :key="step">{{ step }}</li>
+        </ol>
+      </div>
+
+      <div class="insight-card">
+        <p class="eyebrow">Triage</p>
+        <h2>分诊建议</h2>
+        <span class="risk-badge large" :class="riskClass(latestAssistantResponse?.risk_level)">
+          {{ riskText[latestAssistantResponse?.risk_level || "unknown"] }}
+        </span>
+        <p class="insight-primary">
+          {{ latestAssistantResponse?.department_recommendation?.primary || "等待问答后生成" }}
+        </p>
+        <p class="insight-muted">
+          {{ latestAssistantResponse?.department_recommendation?.reason || "系统会根据症状、风险和儿童/外伤等线索推荐科室。" }}
+        </p>
+      </div>
+
+      <div class="insight-card">
+        <p class="eyebrow">Medicine</p>
+        <h2>药品参考</h2>
+        <p class="message-content compact">{{ medicineSummary(latestAssistantResponse) }}</p>
+      </div>
+
+      <div class="insight-card">
+        <p class="eyebrow">Nearby</p>
+        <h2>附近机构</h2>
+        <img
+          v-if="latestAssistantResponse?.map_image_url"
+          class="map-preview"
+          :src="latestAssistantResponse.map_image_url"
+          alt="附近医疗机构地图"
+        />
+        <ul v-if="latestAssistantResponse?.nearby_places?.length" class="place-list">
+          <li v-for="place in latestAssistantResponse.nearby_places" :key="`${place.name}-${place.address}`">
+            <strong>{{ place.name }}</strong>
+            <span>{{ place.address || "暂无地址" }}</span>
+            <small>{{ placeDistance(place) }}</small>
+            <a :href="amapSearchUrl(place)" target="_blank" rel="noreferrer">在高德中查看</a>
+          </li>
+        </ul>
+        <p v-else class="insight-muted">开启位置查询后，低风险普通症状优先查药店，高风险或急症优先查医院。</p>
+      </div>
+    </aside>
   </section>
 </template>

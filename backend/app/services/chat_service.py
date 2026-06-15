@@ -23,6 +23,7 @@ from app.schemas.chat import (
     MessageDetail,
 )
 from app.services.dify_service import DifyService
+from app.services.multi_agent_chat_service import MultiAgentChatService
 
 SAFETY_NOTICE = (
     "This answer is for general health education only and cannot replace diagnosis "
@@ -44,18 +45,16 @@ class ChatService:
         questions before the user has accepted an authenticated history feature.
         """
         request_user = f"anonymous-{uuid4()}"
-        dify_response = await self.dify_service.chat_message(
-            query=payload.message,
+        response = await MultiAgentChatService(self.dify_service).answer(
+            message=payload.message,
             user=request_user,
             conversation_id=None,
+            location=payload.location,
+            enable_place_search=payload.enable_place_search,
         )
-        answer_payload = self._parse_dify_answer_payload(dify_response)
 
-        return ChatResponse(
-            conversation_id=None,
-            answer=self._extract_answer(dify_response, answer_payload),
-            risk_level=self._extract_risk_level(dify_response, answer_payload),
-        )
+        response.conversation_id = None
+        return response
 
     async def answer(self, payload: ChatRequest, *, anonymous: bool) -> ChatResponse:
         if anonymous:
@@ -84,17 +83,20 @@ class ChatService:
         conversation = self._get_or_create_conversation(payload, current_user)
         self._save_user_message(conversation.id, payload.message)
 
-        dify_response = await self.dify_service.chat_message(
-            query=payload.message,
+        response = await MultiAgentChatService(self.dify_service).answer(
+            message=payload.message,
             user=f"user-{current_user.id}",
             conversation_id=conversation.dify_conversation_id,
+            location=payload.location,
+            enable_place_search=payload.enable_place_search,
         )
 
-        answer_payload = self._parse_dify_answer_payload(dify_response)
-        answer = self._extract_answer(dify_response, answer_payload)
-        risk_level = self._extract_risk_level(dify_response, answer_payload)
-        citations = self.dify_service.extract_citations(dify_response)
-        tool_calls = self._extract_tool_calls(dify_response, answer_payload, payload.message)
+        agent_state = response.raw_agent_state or {}
+        dify_response = agent_state.get("dify_response") or {}
+        answer = response.answer
+        risk_level = response.risk_level
+        citations = response.citations
+        tool_calls = self._agent_tool_calls_from_state(agent_state)
 
         conversation.dify_conversation_id = (
             dify_response.get("conversation_id") or conversation.dify_conversation_id
@@ -108,7 +110,10 @@ class ChatService:
             risk_level=risk_level,
             dify_message_id=dify_response.get("message_id"),
             dify_task_id=dify_response.get("task_id"),
-            raw_metadata=dify_response.get("metadata"),
+            raw_metadata={
+                "dify_metadata": dify_response.get("metadata"),
+                "agent_state": self._public_agent_metadata(agent_state),
+            },
         )
         self.db.add(assistant_message)
         self.db.flush()
@@ -146,7 +151,40 @@ class ChatService:
             conversation_id=conversation.id,
             answer=answer,
             risk_level=risk_level,
+            medicine_advice=response.medicine_advice,
+            department_recommendation=response.department_recommendation,
+            nearby_places=response.nearby_places,
+            map_image_url=response.map_image_url,
+            citations=response.citations,
+            safety_notice=response.safety_notice,
         )
+
+    def _agent_tool_calls_from_state(self, agent_state: dict[str, Any]) -> list[AgentToolCall]:
+        tool_calls: list[AgentToolCall] = []
+        for item in agent_state.get("tool_calls") or []:
+            if not isinstance(item, dict):
+                continue
+            tool_calls.append(
+                AgentToolCall(
+                    tool_name=str(item.get("tool_name") or "medical_agent_tool"),
+                    reason=str(item.get("reason") or "Medical Agent workflow used this tool."),
+                    input_summary=self._string_or_none(item.get("input_summary")),
+                    output_summary=self._string_or_none(item.get("output_summary")),
+                    success=bool(item.get("success", True)),
+                )
+            )
+        return tool_calls
+
+    def _public_agent_metadata(self, agent_state: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "symptoms": agent_state.get("symptoms"),
+            "risk_level": agent_state.get("risk_level"),
+            "red_flags": agent_state.get("red_flags"),
+            "medicine_advice": agent_state.get("medicine_advice"),
+            "department_recommendation": agent_state.get("department_recommendation"),
+            "nearby_places": agent_state.get("nearby_places"),
+            "map_image_url": agent_state.get("map_image_url"),
+        }
 
     def list_conversations(self, current_user: User) -> list[ConversationSummary]:
         """List saved conversations owned by the current user.

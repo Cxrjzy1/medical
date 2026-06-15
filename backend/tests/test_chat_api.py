@@ -92,11 +92,15 @@ def test_anonymous_chat_uses_dify_without_history(
     body = response.json()
     assert body["conversation_id"] is None
     assert (
-        body["answer"]
-        == "Evidence-based answer for: How should I understand high blood pressure?"
+        "Evidence-based answer for: How should I understand high blood pressure?"
+        in body["answer"]
     )
+    assert "【建议分诊科室】" in body["answer"]
+    assert "【安全提示】" in body["answer"]
     assert body["risk_level"] == "low"
-    assert "citations" not in body
+    assert body["department_recommendation"]["primary"] == "全科医学科"
+    assert body["medicine_advice"]["type"] == "none"
+    assert body["citations"][0]["title"] == "Hypertension Guide"
     assert "tool_calls" not in body
 
     conversations_response = client.get("/api/v1/chat/conversations")
@@ -116,8 +120,11 @@ def test_anonymous_chat_parses_structured_dify_answer(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["answer"] == "建议先观察症状变化，若胸痛持续或加重请及时就医。"
+    assert "建议先观察症状变化，若胸痛持续或加重请及时就医。" in body["answer"]
+    assert "【风险提示】" in body["answer"]
+    assert "【建议分诊科室】" in body["answer"]
     assert body["risk_level"] == "low"
+    assert body["department_recommendation"]["primary"] == "心内科"
     assert "tool_calls" not in body
 
 
@@ -139,13 +146,15 @@ def test_authenticated_chat_history_and_delete(
     chat_body = chat_response.json()
     conversation_id = chat_body["conversation_id"]
     assert (
-        chat_body["answer"]
-        == "Evidence-based answer for: What should I know about hypertension?"
+        "Evidence-based answer for: What should I know about hypertension?"
+        in chat_body["answer"]
     )
-    assert "citations" not in chat_body
+    assert "【建议分诊科室】" in chat_body["answer"]
+    assert chat_body["department_recommendation"]["primary"] == "全科医学科"
+    assert chat_body["citations"][0]["title"] == "Hypertension Guide"
     assert "tool_calls" not in chat_body
     assert db_session.query(Citation).count() == 1
-    assert db_session.query(AgentToolCall).count() == 1
+    assert db_session.query(AgentToolCall).count() >= 5
 
     conversations_response = client.get("/api/v1/chat/conversations", headers=headers)
     assert conversations_response.status_code == 200
@@ -166,8 +175,8 @@ def test_authenticated_chat_history_and_delete(
     messages = messages_response.json()["messages"]
     assert [message["role"] for message in messages] == ["user", "assistant"]
     assert (
-        messages[1]["content"]
-        == "Evidence-based answer for: What should I know about hypertension?"
+        "Evidence-based answer for: What should I know about hypertension?"
+        in messages[1]["content"]
     )
     assert "citations" not in messages[1]
     assert "tool_calls" not in messages[1]

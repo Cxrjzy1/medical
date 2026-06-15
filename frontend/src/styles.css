@@ -99,7 +99,8 @@ button {
 
 .ghost-button,
 .primary-button,
-.icon-button {
+.icon-button,
+.text-button {
   min-height: 42px;
   border: 0;
   border-radius: 7px;
@@ -135,6 +136,15 @@ button {
   font-size: 22px;
 }
 
+.text-button {
+  width: fit-content;
+  min-height: 30px;
+  padding: 0;
+  background: transparent;
+  color: #2563eb;
+  font-size: 13px;
+}
+
 .page-fade-enter-active,
 .page-fade-leave-active {
   transition:
@@ -148,7 +158,8 @@ button {
   transform: translateY(8px);
 }
 
-.chat-layout {
+.chat-layout,
+.chat-workspace {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
   gap: 18px;
@@ -156,6 +167,11 @@ button {
   min-height: calc(100vh - 75px);
   margin: 0 auto;
   padding: 18px 0;
+}
+
+.chat-workspace {
+  grid-template-columns: 280px minmax(0, 1fr) 320px;
+  width: min(1500px, calc(100vw - 32px));
 }
 
 .history-sidebar,
@@ -273,6 +289,29 @@ button {
   line-height: 1.8;
 }
 
+.quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.quick-prompts button {
+  min-height: 38px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 0 12px;
+  background: #ffffff;
+  color: #334155;
+  font-weight: 800;
+}
+
+.quick-prompts button:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+  background: #f8fbff;
+}
+
 .message {
   margin-bottom: 14px;
   padding: 16px;
@@ -307,6 +346,11 @@ button {
   margin: 0;
   white-space: pre-wrap;
   line-height: 1.75;
+}
+
+.message-content.compact {
+  color: #334155;
+  font-size: 14px;
 }
 
 .risk-badge {
@@ -377,6 +421,11 @@ button {
   background: #ffffff;
 }
 
+.composer-main {
+  display: grid;
+  gap: 8px;
+}
+
 .composer textarea {
   min-height: 78px;
   max-height: 180px;
@@ -385,6 +434,165 @@ button {
   border-radius: 7px;
   padding: 12px;
   line-height: 1.6;
+}
+
+.location-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.location-toggle input {
+  width: 16px;
+  height: 16px;
+}
+
+.location-message {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.insight-panel {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.insight-card,
+.place-strip {
+  border: 1px solid #d8e0e7;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.insight-card {
+  padding: 16px;
+  box-shadow: 0 18px 55px rgba(15, 23, 42, 0.08);
+}
+
+.insight-card h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+.insight-primary {
+  margin: 12px 0 6px;
+  color: #172033;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.insight-muted {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.7;
+}
+
+.risk-badge.large {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  min-height: 30px;
+}
+
+.place-strip {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px;
+  background: #f8fbff;
+}
+
+.place-strip div {
+  display: grid;
+  gap: 3px;
+}
+
+.place-strip strong,
+.place-list strong {
+  color: #172033;
+}
+
+.place-strip span,
+.place-list span,
+.place-list small {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.place-strip a,
+.place-list a {
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.workflow-card {
+  background: #f8fbff;
+}
+
+.workflow-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: workflow;
+}
+
+.workflow-list li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.workflow-list li::before {
+  counter-increment: workflow;
+  content: counter(workflow);
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 12px;
+}
+
+.map-preview {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  border: 1px solid #d8e0e7;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.place-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-list li {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 7px;
+  background: #f8fbff;
 }
 
 .composer textarea:focus,
@@ -472,7 +680,8 @@ button {
 }
 
 @media (max-width: 900px) {
-  .chat-layout {
+  .chat-layout,
+  .chat-workspace {
     grid-template-columns: 1fr;
   }
 
@@ -499,7 +708,8 @@ button {
     display: none;
   }
 
-  .chat-layout {
+  .chat-layout,
+  .chat-workspace {
     width: min(100vw - 20px, 1280px);
     padding: 10px 0;
   }

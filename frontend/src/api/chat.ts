@@ -6,12 +6,36 @@ export interface ChatResponse {
   conversation_id: string | null;
   answer: string;
   risk_level: RiskLevel;
+  medicine_advice?: Record<string, unknown> | null;
+  department_recommendation?: {
+    primary?: string;
+    alternatives?: string[];
+    reason?: string;
+  } | null;
+  nearby_places?: NearbyPlace[];
+  map_image_url?: string | null;
+  safety_notice?: string | null;
 }
 
 export interface ChatRequest {
   message: string;
   conversation_id?: string | null;
   anonymous_session_id?: string | null;
+  location?: {
+    longitude: number;
+    latitude: number;
+  } | null;
+  enable_place_search?: boolean;
+}
+
+export interface NearbyPlace {
+  name: string;
+  address?: string;
+  distance?: string | number;
+  type?: string;
+  tel?: string;
+  longitude?: string;
+  latitude?: string;
 }
 
 export interface ConversationSummary {

@@ -23,7 +23,16 @@ class Settings(BaseSettings):
     dify_timeout_seconds: float = 60
     llm_provider: str = "dify"
 
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    amap_api_key: str = ""
+    amap_static_map_key: str = ""
+    amap_place_radius: int = 3000
+
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+    ]
 
 
 settings = Settings()

@@ -7,6 +7,8 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: str | None = None
     anonymous_session_id: str | None = None
+    location: dict[str, float | str] | None = None
+    enable_place_search: bool = False
 
 
 class Citation(BaseModel):
@@ -31,6 +33,13 @@ class ChatResponse(BaseModel):
     conversation_id: str | None = None
     answer: str
     risk_level: str = "low"
+    medicine_advice: dict | None = None
+    department_recommendation: dict | None = None
+    nearby_places: list[dict] = Field(default_factory=list)
+    map_image_url: str | None = None
+    citations: list[Citation] = Field(default_factory=list)
+    safety_notice: str | None = None
+    raw_agent_state: dict | None = Field(default=None, exclude=True)
 
 
 class ConversationSummary(BaseModel):
